@@ -1,0 +1,2985 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>YT AIRLOCK — Human-in-the-Loop YouTube Gateway</title>
+  <style>
+    :root {
+      --bg-canvas: #0B0C10;
+      --bg-panel: #11131A;
+      --bg-elevated: #161923;
+      --bg-input: #0D0F15;
+      --border-subtle: #1F2430;
+      --border-strong: #2D3446;
+      --text-primary: #E2E8F0;
+      --text-secondary: #8B949E;
+      --accent-blue: #0052FF;
+      --accent-blue-hover: #1A66FF;
+      --accent-blue-tint: rgba(0, 82, 255, 0.12);
+      --state-alert: #B85248;
+      --state-alert-tint: rgba(184, 82, 72, 0.14);
+      --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+      --font-mono: 'JetBrains Mono', 'Cascadia Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+      border-radius: 0 !important;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      background-color: var(--bg-canvas);
+      color: var(--text-primary);
+      font-family: var(--font-sans);
+      font-size: 13px;
+      line-height: 1.4;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Accessibility utility: keeps controls keyboard-focusable without display:none */
+    .visually-hidden:where(:not(:focus-within, :active)) {
+      position: absolute !important;
+      clip-path: inset(50%) !important;
+      overflow: hidden !important;
+      width: 1px !important;
+      height: 1px !important;
+      margin: -1px !important;
+      padding: 0 !important;
+      border: 0 !important;
+      white-space: nowrap !important;
+    }
+
+    :focus-visible {
+      outline: 2px solid var(--accent-blue);
+      outline-offset: 2px;
+    }
+
+    .nowrap {
+      white-space: nowrap;
+    }
+
+    [hidden]:not([hidden="until-found"]) {
+      display: none !important;
+    }
+
+    /* Full-Viewport App Shell (Zero Page Scroll on 1080p Desktop, incl. 125% OS scaling) */
+    .app-shell {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    @media (max-width: 960px), (max-height: 580px) {
+      .app-shell {
+        height: auto;
+        min-height: 100vh;
+        overflow: visible;
+      }
+    }
+
+    /* ======================================================================
+       TOPBAR — Jercol Tech Flat 90° Wordmark
+       ====================================================================== */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      padding: 0.38rem 1.125rem;
+      min-height: 40px;
+      background-color: var(--bg-panel);
+      border-bottom: 1px solid var(--border-subtle);
+      flex-shrink: 0;
+      flex-wrap: wrap;
+    }
+
+    .brand-cluster {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+    }
+
+    .wordmark {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.55rem;
+      margin: 0;
+      font-size: 0.98rem;
+      line-height: 1;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      user-select: none;
+    }
+
+    .play-mark {
+      display: block;
+      width: 22px;
+      height: 16px;
+      flex-shrink: 0;
+    }
+
+    .wm-yt {
+      font-weight: 800;
+      color: #FFFFFF;
+    }
+
+    .wm-airlock {
+      font-weight: 400;
+      color: var(--accent-blue);
+      margin-left: -0.15rem;
+    }
+
+    .brand-divider {
+      width: 1px;
+      height: 15px;
+      background-color: var(--border-subtle);
+      flex-shrink: 0;
+    }
+
+    .brand-byline {
+      font-size: 0.76rem;
+      color: var(--text-secondary);
+      text-decoration: none;
+      letter-spacing: 0.02em;
+      transition: color 120ms ease;
+      white-space: nowrap;
+    }
+
+    .brand-byline:hover {
+      color: var(--text-primary);
+    }
+
+    .topbar-badges {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      padding: 0.28rem 0.55rem;
+      font-size: 0.69rem;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      background-color: var(--bg-canvas);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
+      white-space: nowrap;
+    }
+
+    .badge-safe {
+      border-color: var(--border-strong);
+      color: var(--text-primary);
+    }
+
+    .badge-safe::before {
+      content: "";
+      display: inline-block;
+      width: 6px;
+      height: 6px;
+      background-color: var(--accent-blue);
+    }
+
+    .badge-oauth-connected {
+      border-color: var(--accent-blue);
+      background-color: var(--accent-blue-tint);
+      color: var(--text-primary);
+    }
+
+    .badge-oauth-alert {
+      border-color: var(--state-alert);
+      background-color: var(--state-alert-tint);
+      color: var(--text-primary);
+    }
+
+    /* Buttons */
+    button {
+      font: inherit;
+      cursor: pointer;
+      border: 1px solid var(--border-subtle);
+      background-color: var(--bg-elevated);
+      color: var(--text-primary);
+      transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+    }
+
+    button:hover:not(:disabled) {
+      border-color: var(--border-strong);
+      background-color: #1C202D;
+    }
+
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .btn-compact {
+      padding: 0.28rem 0.65rem;
+      font-size: 0.7rem;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      min-height: 28px;
+    }
+
+    .btn-connect {
+      background-color: var(--accent-blue);
+      border-color: var(--accent-blue);
+      color: #FFFFFF;
+    }
+
+    .btn-connect:hover:not(:disabled) {
+      background-color: var(--accent-blue-hover);
+      border-color: var(--accent-blue-hover);
+    }
+
+    .btn-publish {
+      width: 100%;
+      min-height: 36px;
+      padding: 0.45rem 1rem;
+      background-color: var(--accent-blue);
+      border: 1px solid var(--accent-blue);
+      color: #FFFFFF;
+      font-size: 0.8rem;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+    }
+
+    .btn-publish:hover:not(:disabled) {
+      background-color: var(--accent-blue-hover);
+      border-color: var(--accent-blue-hover);
+    }
+
+    /* ======================================================================
+       SPLIT WORKSPACE (30% / 70%)
+       ====================================================================== */
+    .workspace {
+      display: grid;
+      grid-template-columns: 30% 70%;
+      grid-template-rows: minmax(0, 1fr);
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    @media (max-width: 960px), (max-height: 580px) {
+      .workspace {
+        grid-template-columns: 1fr;
+        grid-template-rows: auto;
+        overflow: visible;
+      }
+    }
+
+    /* ======================================================================
+       LEFT COLUMN: OUTBOX / PUBLISHED TABS & QUEUE
+       ====================================================================== */
+    .queue-pane {
+      background-color: var(--bg-panel);
+      border-right: 1px solid var(--border-subtle);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+
+    .queue-header {
+      display: flex;
+      align-items: stretch;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--border-subtle);
+      background-color: var(--bg-canvas);
+      flex-shrink: 0;
+    }
+
+    .queue-tablist {
+      display: flex;
+      overflow-x: auto;
+      flex: 1;
+      min-width: 0;
+    }
+
+    .queue-tab {
+      position: relative;
+      flex: 1 0 auto;
+      padding: 0.62rem 0.85rem;
+      background-color: transparent;
+      border: 0;
+      border-right: 1px solid var(--border-subtle);
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-secondary);
+      white-space: nowrap;
+    }
+
+    .queue-tab:hover:not(:disabled) {
+      background-color: var(--bg-panel);
+      color: var(--text-primary);
+    }
+
+    /* Style selected tab from aria-selected with non-color underline pseudo-element */
+    .queue-tab[aria-selected="true"] {
+      color: var(--text-primary);
+      background-color: var(--bg-panel);
+    }
+
+    .queue-tab[aria-selected="true"]::after {
+      content: "";
+      position: absolute;
+      inset: auto 0 0;
+      border-block-end: 2px solid var(--accent-blue);
+    }
+
+    .queue-refresh-wrap {
+      display: flex;
+      align-items: center;
+      padding: 0 0.55rem;
+      background-color: var(--bg-canvas);
+    }
+
+    /* Tabpanels: zero padding/border/background directly on [role="tabpanel"] */
+    .queue-panels-stack {
+      display: grid;
+      grid-template-rows: minmax(0, 1fr);
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    .queue-tabpanel {
+      grid-area: 1 / 1;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .queue-tabpanel[hidden] {
+      display: none;
+    }
+
+    .queue-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      max-height: 140px;
+      overflow-y: auto;
+      flex: 1;
+    }
+
+    @media (min-width: 961px) and (min-height: 581px) {
+      .queue-list {
+        max-height: 100%;
+      }
+    }
+
+    .queue-item {
+      border-bottom: 1px solid var(--border-subtle);
+    }
+
+    .queue-card-btn {
+      width: 100%;
+      text-align: left;
+      padding: 0.7rem 0.95rem;
+      background-color: transparent;
+      border: 0;
+      border-left: 3px solid transparent;
+      display: flex;
+      flex-direction: column;
+      gap: 0.3rem;
+    }
+
+    .queue-card-btn:hover {
+      background-color: var(--bg-elevated);
+    }
+
+    .queue-card-btn[aria-current="true"] {
+      background-color: var(--bg-elevated);
+      border-left-color: var(--accent-blue);
+    }
+
+    .queue-card-top {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 0.5rem;
+    }
+
+    .queue-slug {
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      color: var(--text-primary);
+      font-weight: 600;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .queue-size {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .queue-title {
+      font-size: 0.8rem;
+      color: var(--text-primary);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .queue-tags-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.3rem;
+    }
+
+    .mini-tag {
+      font-size: 0.64rem;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      padding: 0.08rem 0.36rem;
+      border: 1px solid var(--border-subtle);
+      color: var(--text-secondary);
+      background-color: var(--bg-canvas);
+      white-space: nowrap;
+    }
+
+    .mini-tag-accent {
+      border-color: var(--accent-blue);
+      color: var(--text-primary);
+    }
+
+    .mini-tag-alert {
+      border-color: var(--state-alert);
+      color: var(--state-alert);
+    }
+
+    .empty-queue {
+      padding: 1.25rem 1rem;
+      color: var(--text-secondary);
+      font-size: 0.8rem;
+    }
+
+    .empty-queue p {
+      margin: 0 0 0.5rem 0;
+    }
+
+    .empty-queue code {
+      font-family: var(--font-mono);
+      color: var(--text-primary);
+      background-color: var(--bg-canvas);
+      padding: 0.08rem 0.28rem;
+      border: 1px solid var(--border-subtle);
+    }
+
+    /* ======================================================================
+       RIGHT COLUMN: COMPACT 1080P INSPECTOR & TELEMETRY
+       ====================================================================== */
+    .editor-pane {
+      background-color: var(--bg-canvas);
+      padding: 0.55rem 1rem;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      overflow-y: auto;
+    }
+
+    .editor-empty {
+      background-color: var(--bg-panel);
+      border: 1px solid var(--border-subtle);
+      padding: 1.5rem;
+      color: var(--text-secondary);
+    }
+
+    .view-stack {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      min-height: 0;
+      gap: 0.5rem;
+    }
+
+    .view-stack[hidden] {
+      display: none !important;
+    }
+
+    .editor-grid {
+      display: grid;
+      grid-template-columns: 256px minmax(0, 1fr);
+      gap: 0.75rem;
+      align-items: stretch;
+    }
+
+    @media (max-width: 1180px) {
+      .editor-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .panel-box {
+      background-color: var(--bg-panel);
+      border: 1px solid var(--border-subtle);
+      padding: 0.62rem 0.8rem;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .section-label {
+      margin: 0 0 0.45rem 0;
+      font-size: 0.68rem;
+      font-weight: 700;
+      letter-spacing: 0.09em;
+      text-transform: uppercase;
+      color: var(--text-secondary);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      flex-shrink: 0;
+    }
+
+    /* Adaptive Thumbnail Preview (16:9 & 9:16 Shorts) */
+    .thumb-stage {
+      width: 100%;
+      background-color: var(--bg-canvas);
+      border: 1px solid var(--border-subtle);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      min-height: 128px;
+      max-height: 248px;
+      position: relative;
+    }
+
+    .thumb-stage[data-aspect="short"] {
+      aspect-ratio: 9 / 16;
+      max-width: 140px;
+      margin-inline: auto;
+    }
+
+    .thumb-stage[data-aspect="standard"] {
+      aspect-ratio: 16 / 9;
+    }
+
+    .thumb-stage img:not([hidden]) {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+
+    .thumb-placeholder {
+      padding: 1rem 0.75rem;
+      text-align: center;
+      font-size: 0.76rem;
+      color: var(--text-secondary);
+    }
+
+    /* Clean Non-Splitting Asset Telemetry Sheet */
+    .asset-specs {
+      margin-top: 0.65rem;
+      border-top: 1px solid var(--border-subtle);
+      padding-top: 0.55rem;
+      display: flex;
+      flex-direction: column;
+      gap: 0.42rem;
+      font-size: 0.73rem;
+    }
+
+    .spec-block {
+      display: flex;
+      flex-direction: column;
+      gap: 0.1rem;
+      min-width: 0;
+    }
+
+    .spec-key {
+      font-size: 0.64rem;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--text-secondary);
+    }
+
+    .spec-val {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      color: var(--text-primary);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      column-gap: 0.35rem;
+      row-gap: 0.1rem;
+      min-width: 0;
+    }
+
+    .spec-filename {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      max-width: 100%;
+    }
+
+    .spec-meta {
+      color: var(--text-secondary);
+      white-space: nowrap;
+    }
+
+    /* Alerts & Warnings */
+    .notice-list {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 0.35rem;
+      flex-shrink: 0;
+    }
+
+    .notice-item {
+      padding: 0.4rem 0.7rem;
+      background-color: var(--state-alert-tint);
+      border: 1px solid var(--state-alert);
+      color: var(--text-primary);
+      font-size: 0.75rem;
+    }
+
+    /* Compact Editorial Form */
+    .field-group {
+      display: flex;
+      flex-direction: column;
+      gap: 0.18rem;
+      margin-block-end: 0.48rem;
+    }
+
+    .field-row-two {
+      display: grid;
+      grid-template-columns: 1.8fr 1.2fr;
+      gap: 0.6rem;
+    }
+
+    @media (max-width: 680px) {
+      .field-row-two {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .field-label-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+    }
+
+    .field-label-tools {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .btn-expand-desc {
+      padding: 0.14rem 0.48rem;
+      min-height: 21px;
+      font-size: 0.64rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      background-color: var(--bg-canvas);
+      border: 1px solid var(--border-strong);
+      color: var(--text-primary);
+    }
+
+    .btn-expand-desc:hover:not(:disabled) {
+      border-color: var(--accent-blue);
+      background-color: var(--accent-blue-tint);
+      color: #FFFFFF;
+    }
+
+    label, legend {
+      font-size: 0.68rem;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+      color: var(--text-primary);
+    }
+
+    .char-counter {
+      font-family: var(--font-mono);
+      font-size: 0.68rem;
+      color: var(--text-secondary);
+      white-space: nowrap;
+    }
+
+    .char-counter.limit-near {
+      color: var(--state-alert);
+    }
+
+    .field-hint {
+      font-size: 0.69rem;
+      color: var(--text-secondary);
+    }
+
+    input[type="text"],
+    input[type="datetime-local"],
+    textarea,
+    select {
+      width: 100%;
+      font: inherit;
+      font-size: 13px;
+      color: var(--text-primary);
+      background-color: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      padding: 0.36rem 0.55rem;
+      min-height: 32px;
+      color-scheme: dark;
+    }
+
+    textarea {
+      min-height: 46px;
+      height: 46px;
+      max-height: 130px;
+      resize: vertical;
+      line-height: 1.4;
+    }
+
+    input[type="text"]:focus,
+    input[type="datetime-local"]:focus,
+    textarea:focus,
+    select:focus {
+      border-color: var(--accent-blue);
+    }
+
+    /* Post-interaction validation styling */
+    :is(:user-invalid, .user-invalid-fallback) {
+      border-color: var(--state-alert) !important;
+      background-color: var(--state-alert-tint);
+    }
+
+    .error-msg {
+      display: none;
+      color: var(--state-alert);
+      font-size: 0.72rem;
+      margin-top: 0.12rem;
+    }
+
+    :is(:user-invalid, .user-invalid-fallback) + .error-msg {
+      display: block;
+    }
+
+    fieldset {
+      margin: 0 0 0.48rem 0;
+      padding: 0;
+      border: 0;
+    }
+
+    fieldset > legend {
+      margin-bottom: 0.24rem;
+      padding: 0;
+    }
+
+    /* Privacy Radio Segmented Bar */
+    .privacy-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      border: 1px solid var(--border-subtle);
+      background-color: var(--bg-input);
+    }
+
+    @media (max-width: 640px) {
+      .privacy-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    .privacy-option {
+      position: relative;
+      border-right: 1px solid var(--border-subtle);
+    }
+
+    .privacy-option:last-child {
+      border-right: 0;
+    }
+
+    .privacy-label {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 30px;
+      padding: 0.24rem 0.4rem;
+      cursor: pointer;
+      font-size: 0.69rem;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--text-secondary);
+      user-select: none;
+    }
+
+    .privacy-option input:checked + .privacy-label {
+      background-color: var(--accent-blue);
+      color: #FFFFFF;
+    }
+
+    .privacy-option input:focus-visible + .privacy-label {
+      outline: 2px solid var(--text-primary);
+      outline-offset: -2px;
+    }
+
+    .schedule-drawer {
+      margin-top: 0.45rem;
+      padding: 0.5rem 0.65rem;
+      background-color: var(--bg-elevated);
+      border: 1px solid var(--border-subtle);
+      display: grid;
+      grid-template-columns: 1fr auto;
+      align-items: center;
+      gap: 0.65rem;
+    }
+
+    .schedule-drawer[hidden] {
+      display: none;
+    }
+
+    .utc-preview {
+      font-family: var(--font-mono);
+      font-size: 0.69rem;
+      color: var(--text-secondary);
+      white-space: nowrap;
+    }
+
+    /* Compact 90-Degree Compliance Toggles */
+    .toggles-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 0.45rem;
+    }
+
+    @media (max-width: 680px) {
+      .toggles-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .toggle-card {
+      position: relative;
+      background-color: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+    }
+
+    .toggle-label {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      min-height: 33px;
+      padding: 0.26rem 0.55rem;
+      cursor: pointer;
+      text-transform: none;
+      letter-spacing: normal;
+    }
+
+    .toggle-text {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+
+    .toggle-title {
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .toggle-sub {
+      font-size: 0.65rem;
+      font-weight: 400;
+      color: var(--text-secondary);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .toggle-switch-box {
+      flex-shrink: 0;
+      width: 34px;
+      height: 18px;
+      border: 1px solid var(--border-strong);
+      background-color: var(--bg-panel);
+      position: relative;
+    }
+
+    .toggle-switch-box::after {
+      content: "";
+      position: absolute;
+      top: 2px;
+      left: 2px;
+      width: 12px;
+      height: 12px;
+      background-color: var(--text-secondary);
+      transition: transform 120ms ease, background-color 120ms ease;
+    }
+
+    .toggle-card input:checked + .toggle-label {
+      border-color: var(--accent-blue);
+    }
+
+    .toggle-card input:checked + .toggle-label .toggle-switch-box {
+      background-color: var(--accent-blue);
+      border-color: var(--accent-blue);
+    }
+
+    .toggle-card input:checked + .toggle-label .toggle-switch-box::after {
+      transform: translateX(16px);
+      background-color: #FFFFFF;
+    }
+
+    .toggle-card input:focus-visible + .toggle-label {
+      outline: 2px solid var(--accent-blue);
+      outline-offset: -2px;
+    }
+
+    /* ======================================================================
+       LIVE 4-STEP EXECUTION TELEMETRY PANEL
+       ====================================================================== */
+    .pipeline-panel {
+      background-color: var(--bg-panel);
+      border: 1px solid var(--border-subtle);
+      padding: 0.52rem 0.8rem;
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      min-height: 126px;
+    }
+
+    .steps-track {
+      list-style: none;
+      margin: 0 0 0.4rem 0;
+      padding: 0;
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      border: 1px solid var(--border-subtle);
+      background-color: var(--bg-canvas);
+      flex-shrink: 0;
+    }
+
+    @media (max-width: 780px) {
+      .steps-track {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    .step-cell {
+      padding: 0.34rem 0.6rem;
+      border-right: 1px solid var(--border-subtle);
+      display: flex;
+      flex-direction: column;
+      gap: 0.08rem;
+    }
+
+    .step-cell:last-child {
+      border-right: 0;
+    }
+
+    .step-num {
+      font-family: var(--font-mono);
+      font-size: 0.63rem;
+      color: var(--text-secondary);
+      text-transform: uppercase;
+    }
+
+    .step-name {
+      font-size: 0.73rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .step-cell[data-state="active"] {
+      background-color: var(--accent-blue-tint);
+      border-bottom: 2px solid var(--accent-blue);
+    }
+
+    .step-cell[data-state="active"] .step-name,
+    .step-cell[data-state="active"] .step-num {
+      color: var(--text-primary);
+    }
+
+    .step-cell[data-state="done"] {
+      background-color: var(--bg-elevated);
+    }
+
+    .step-cell[data-state="done"] .step-name {
+      color: var(--text-primary);
+    }
+
+    .step-cell[data-state="done"] .step-num {
+      color: var(--accent-blue);
+    }
+
+    .step-cell[data-state="error"] {
+      background-color: var(--state-alert-tint);
+      border-bottom: 2px solid var(--state-alert);
+    }
+
+    .step-cell[data-state="error"] .step-name,
+    .step-cell[data-state="error"] .step-num {
+      color: var(--state-alert);
+    }
+
+    .progress-bar-shell {
+      width: 100%;
+      height: 6px;
+      background-color: var(--bg-canvas);
+      border: 1px solid var(--border-subtle);
+      margin-bottom: 0.5rem;
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+
+    .progress-bar-fill {
+      height: 100%;
+      width: 0%;
+      background-color: var(--accent-blue);
+      transition: width 180ms linear;
+    }
+
+    .progress-bar-fill.is-error {
+      background-color: var(--state-alert);
+    }
+
+    .job-result-banner {
+      padding: 0.45rem 0.7rem;
+      border: 1px solid var(--border-strong);
+      background-color: var(--bg-elevated);
+      margin-bottom: 0.5rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+      flex-shrink: 0;
+      font-size: 0.76rem;
+    }
+
+    .job-result-banner[hidden] {
+      display: none;
+    }
+
+    .job-result-banner.is-error {
+      border-color: var(--state-alert);
+      background-color: var(--state-alert-tint);
+    }
+
+    .studio-link {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0.4rem 0.75rem;
+      background-color: var(--accent-blue);
+      color: #FFFFFF;
+      text-decoration: none;
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      border: 1px solid var(--accent-blue);
+      white-space: nowrap;
+    }
+
+    .studio-link:hover {
+      background-color: var(--accent-blue-hover);
+      border-color: var(--accent-blue-hover);
+    }
+
+    .studio-link-secondary {
+      background-color: var(--bg-elevated);
+      border-color: var(--border-strong);
+      color: var(--text-primary);
+    }
+
+    .studio-link-secondary:hover {
+      background-color: #1F2433;
+      border-color: var(--accent-blue);
+    }
+
+    .mono-id {
+      font-family: var(--font-mono);
+      color: var(--text-primary);
+    }
+
+    .logs-console {
+      background-color: var(--bg-canvas);
+      border: 1px solid var(--border-subtle);
+      padding: 0.48rem 0.65rem;
+      flex: 1;
+      min-height: 54px;
+      max-height: 110px;
+      overflow-y: auto;
+      font-family: var(--font-mono);
+      font-size: 0.71rem;
+      color: var(--text-secondary);
+      margin: 0;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    /* ======================================================================
+       PUBLISHED ARCHIVE READ-ONLY VIEW
+       ====================================================================== */
+    .receipt-strip {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 0.6rem;
+      padding: 0.6rem 0.75rem;
+      background-color: var(--bg-canvas);
+      border: 1px solid var(--border-subtle);
+      margin-bottom: 0.75rem;
+    }
+
+    .receipt-cell {
+      display: flex;
+      flex-direction: column;
+      gap: 0.12rem;
+      min-width: 0;
+    }
+
+    .receipt-val {
+      font-family: var(--font-mono);
+      font-size: 0.76rem;
+      color: var(--text-primary);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .readonly-box {
+      background-color: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      padding: 0.5rem 0.65rem;
+      color: var(--text-primary);
+      font-size: 0.8rem;
+    }
+
+    .readonly-desc {
+      max-height: 118px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+      color: var(--text-secondary);
+      font-size: 0.77rem;
+    }
+
+    .readonly-flags {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 0.45rem;
+      margin-top: 0.25rem;
+    }
+
+    .readonly-flag-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0.4rem 0.6rem;
+      background-color: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      font-size: 0.74rem;
+    }
+
+    .pub-actions-row {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      margin-top: auto;
+      padding-top: 0.75rem;
+      flex-wrap: wrap;
+    }
+
+    .pub-actions-row .studio-link {
+      min-height: 40px;
+      padding-inline: 1.1rem;
+      font-size: 0.78rem;
+    }
+
+    /* ======================================================================
+       SLIM BOTTOM FOOTER — Jercol Technologies
+       ====================================================================== */
+    .app-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      padding: 0.28rem 1.125rem;
+      min-height: 27px;
+      background-color: var(--bg-canvas);
+      border-top: 1px solid var(--border-subtle);
+      font-size: 0.7rem;
+      color: var(--text-secondary);
+      flex-shrink: 0;
+      flex-wrap: wrap;
+    }
+
+    .footer-link {
+      color: var(--text-primary);
+      text-decoration: none;
+      font-weight: 600;
+      transition: color 120ms ease;
+    }
+
+    .footer-link:hover {
+      color: var(--accent-blue);
+    }
+
+    /* ======================================================================
+       DESCRIPTION EXPAND / REVIEW MODAL (<dialog>)
+       ====================================================================== */
+    dialog:modal {
+      overscroll-behavior: contain;
+    }
+
+    dialog::backdrop {
+      background-color: rgba(6, 7, 10, 0.82);
+      overflow: hidden;
+      overscroll-behavior: contain;
+    }
+
+    #desc-modal {
+      width: min(76vw, 1120px);
+      height: min(78vh, 740px);
+      max-width: 94vw;
+      max-height: 90vh;
+      padding: 0;
+      border: 1px solid var(--border-subtle);
+      background-color: var(--bg-panel);
+      color: var(--text-primary);
+    }
+
+    #desc-modal[open] {
+      display: flex;
+      flex-direction: column;
+    }
+
+    .modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      padding: 0.75rem 1.125rem;
+      background-color: var(--bg-canvas);
+      border-bottom: 1px solid var(--border-subtle);
+      flex-shrink: 0;
+    }
+
+    .modal-heading-group {
+      display: flex;
+      align-items: baseline;
+      gap: 0.75rem;
+      min-width: 0;
+    }
+
+    .modal-title {
+      margin: 0;
+      font-size: 0.8rem;
+      font-weight: 700;
+      letter-spacing: 0.09em;
+      text-transform: uppercase;
+      color: var(--text-primary);
+      white-space: nowrap;
+    }
+
+    .modal-subtitle {
+      font-family: var(--font-mono);
+      font-size: 0.72rem;
+      color: var(--text-secondary);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .modal-body {
+      flex: 1;
+      min-height: 0;
+      padding: 1rem 1.125rem;
+      display: flex;
+      flex-direction: column;
+    }
+
+    #modal-desc-input {
+      flex: 1;
+      width: 100%;
+      height: 100%;
+      min-height: 0;
+      max-height: none;
+      resize: none;
+      padding: 0.9rem 1rem;
+      font-family: var(--font-sans);
+      font-size: 14px;
+      line-height: 1.6;
+      background-color: var(--bg-input);
+      border: 1px solid var(--border-subtle);
+      color: var(--text-primary);
+    }
+
+    #modal-desc-input:focus {
+      border-color: var(--accent-blue);
+    }
+
+    .modal-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+      padding: 0.65rem 1.125rem;
+      background-color: var(--bg-canvas);
+      border-top: 1px solid var(--border-subtle);
+      flex-shrink: 0;
+      flex-wrap: wrap;
+    }
+
+    .modal-hint {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      color: var(--text-secondary);
+    }
+
+    .modal-actions {
+      display: flex;
+      align-items: center;
+      gap: 0.6rem;
+      margin: 0;
+    }
+
+    .modal-actions button {
+      min-height: 34px;
+      padding: 0.4rem 1rem;
+      font-size: 0.74rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- TOPBAR -->
+    <header class="topbar">
+      <div class="brand-cluster">
+        <h1 class="wordmark">
+          <svg class="play-mark" viewBox="0 0 22 16" aria-hidden="true" focusable="false">
+            <rect x="0" y="0" width="22" height="16" fill="#0052FF"></rect>
+            <polygon points="8.5,4 8.5,12 15.5,8" fill="#FFFFFF"></polygon>
+          </svg>
+          <span class="wm-yt">YT</span>
+          <span class="wm-airlock">AIRLOCK</span>
+        </h1>
+        <span class="brand-divider" aria-hidden="true"></span>
+        <a
+          class="brand-byline"
+          href="https://www.youtube.com/@jercoltech"
+          target="_blank"
+          rel="noopener noreferrer"
+        >by Jercol Tech &#8599;</a>
+      </div>
+
+      <div class="topbar-badges">
+        <span class="badge badge-safe" title="Strictly youtube.upload + youtube.readonly. Deleting videos or mutating channel settings is impossible.">
+          SAFE SCOPES: UPLOAD ONLY (NO DELETE)
+        </span>
+        <span id="oauth-badge" class="badge" role="status">OAUTH: CHECKING...</span>
+        <button id="connect-oauth-btn" type="button" class="btn-compact btn-connect" hidden>
+          Connect Google Account
+        </button>
+      </div>
+    </header>
+
+    <!-- MAIN SPLIT WORKSPACE -->
+    <main class="workspace">
+      <!-- LEFT COLUMN (30%): TABBED OUTBOX & PUBLISHED QUEUES -->
+      <aside class="queue-pane" aria-label="Local video queues">
+        <div class="queue-header">
+          <div
+            id="queue-tablist"
+            class="queue-tablist"
+            role="tablist"
+            focusgroup="tablist nomemory"
+            aria-label="Queue views"
+          >
+            <button
+              type="button"
+              role="tab"
+              id="tab-outbox"
+              class="queue-tab"
+              aria-selected="true"
+              tabindex="0"
+              focusgroupstart
+            >OUTBOX (<span id="outbox-count">0</span>)</button>
+            <button
+              type="button"
+              role="tab"
+              id="tab-published"
+              class="queue-tab"
+              aria-selected="false"
+              tabindex="-1"
+            >PUBLISHED (<span id="published-count">0</span>)</button>
+          </div>
+          <div class="queue-refresh-wrap">
+            <button id="refresh-queue-btn" type="button" class="btn-compact">Refresh</button>
+          </div>
+        </div>
+
+        <div class="queue-panels-stack">
+          <div
+            id="panel-outbox"
+            role="tabpanel"
+            aria-labelledby="tab-outbox"
+            class="queue-tabpanel"
+          >
+            <ul id="outbox-list" class="queue-list"></ul>
+            <div id="empty-outbox" class="empty-queue" hidden>
+              <p><strong>No pending folders in <code>outbox/</code>.</strong></p>
+              <p>Drop any subfolder <code>outbox/&lt;slug&gt;/</code> with a <code>.mp4</code>/<code>.mov</code>/<code>.webm</code> file, optional <code>.png</code>/<code>.jpg</code> cover, and <code>metadata.json</code>.</p>
+            </div>
+          </div>
+
+          <div
+            id="panel-published"
+            role="tabpanel"
+            aria-labelledby="tab-published"
+            class="queue-tabpanel"
+            hidden="until-found"
+          >
+            <ul id="published-list" class="queue-list"></ul>
+            <div id="empty-published" class="empty-queue" hidden>
+              <p><strong>No archived uploads in <code>published/</code> yet.</strong></p>
+              <p>Completed jobs automatically write <code>publish_receipt.json</code> and move here from <code>outbox/</code>.</p>
+            </div>
+          </div>
+        </div>
+      </aside>
+
+      <!-- RIGHT COLUMN (70%): OUTBOX EDITOR OR PUBLISHED READ-ONLY INSPECTOR -->
+      <section class="editor-pane" aria-label="Video review and archive inspector">
+        <div id="editor-empty" class="editor-empty">
+          Select a bundle from <strong>OUTBOX</strong> to review and publish, or switch to <strong>PUBLISHED</strong> to inspect archived YouTube receipts.
+        </div>
+
+        <!-- MODE A: OUTBOX EDITABLE AIRLOCK + LIVE TELEMETRY -->
+        <div id="editor-content" class="view-stack" hidden>
+          <ul id="item-warnings" class="notice-list" hidden></ul>
+
+          <div class="editor-grid">
+            <!-- Thumbnail & Compact Asset Telemetry -->
+            <div class="panel-box">
+              <h2 class="section-label">
+                <span>Cover Preview</span>
+                <span id="aspect-badge" class="mini-tag">AUTO</span>
+              </h2>
+              <div id="thumb-stage" class="thumb-stage" data-aspect="standard">
+                <img id="thumb-img" alt="Queued video cover thumbnail preview" hidden>
+                <div id="thumb-placeholder" class="thumb-placeholder">
+                  No custom image detected.<br>YouTube will auto-select a frame.
+                </div>
+              </div>
+              <div class="asset-specs">
+                <div class="spec-block">
+                  <span class="spec-key">Bundle Path</span>
+                  <div class="spec-val">
+                    <span id="spec-slug" class="spec-filename">—</span>
+                  </div>
+                </div>
+                <div class="spec-block">
+                  <span class="spec-key">Video Asset</span>
+                  <div id="spec-video" class="spec-val">—</div>
+                </div>
+                <div class="spec-block">
+                  <span class="spec-key">Cover Image</span>
+                  <div id="spec-thumb" class="spec-val">—</div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Metadata & Compliance Form -->
+            <div class="panel-box">
+              <h2 id="form-heading" class="section-label">
+                <span>Metadata &amp; Nov 2026 API Declarations</span>
+              </h2>
+
+              <form id="publish-form" action="/api/publish" method="POST" aria-labelledby="form-heading" novalidate>
+                <div class="field-group">
+                  <div class="field-label-bar">
+                    <label for="field-title">Title <span aria-hidden="true">*</span></label>
+                    <span id="title-counter" class="char-counter">0/100</span>
+                  </div>
+                  <input
+                    type="text"
+                    id="field-title"
+                    name="title"
+                    required
+                    maxlength="100"
+                    data-error="error-title"
+                  >
+                  <div id="error-title" class="error-msg">
+                    <span role="img" aria-label="Error">[!]</span> Enter a video title between 1 and 100 characters.
+                  </div>
+                </div>
+
+                <div class="field-group">
+                  <div class="field-label-bar">
+                    <label for="field-description">Description</label>
+                    <div class="field-label-tools">
+                      <span id="desc-counter" class="char-counter">0 / 5000</span>
+                      <button type="button" id="expand-desc-btn" class="btn-expand-desc">
+                        EXPAND / REVIEW
+                      </button>
+                    </div>
+                  </div>
+                  <textarea
+                    id="field-description"
+                    name="description"
+                    maxlength="5000"
+                    rows="2"
+                  ></textarea>
+                </div>
+
+                <div class="field-row-two">
+                  <div class="field-group">
+                    <label for="field-tags">Tags (comma-separated)</label>
+                    <input
+                      type="text"
+                      id="field-tags"
+                      name="tags"
+                      autocorrect="off"
+                      autocapitalize="none"
+                      spellcheck="false"
+                    >
+                  </div>
+
+                  <div class="field-group">
+                    <label for="field-category">Category ID</label>
+                    <select id="field-category" name="categoryId">
+                      <option value="28">28 — Science &amp; Technology</option>
+                      <option value="27">27 — Education</option>
+                      <option value="22">22 — People &amp; Blogs</option>
+                      <option value="24">24 — Entertainment</option>
+                      <option value="20">20 — Gaming</option>
+                      <option value="10">10 — Music</option>
+                      <option value="1">1 — Film &amp; Animation</option>
+                      <option value="2">2 — Autos &amp; Vehicles</option>
+                      <option value="15">15 — Pets &amp; Animals</option>
+                      <option value="17">17 — Sports</option>
+                      <option value="19">19 — Travel &amp; Events</option>
+                      <option value="23">23 — Comedy</option>
+                      <option value="25">25 — News &amp; Politics</option>
+                      <option value="26">26 — Howto &amp; Style</option>
+                      <option value="29">29 — Nonprofits &amp; Activism</option>
+                    </select>
+                  </div>
+                </div>
+
+                <!-- Privacy Radio Group -->
+                <fieldset>
+                  <legend>Visibility &amp; Release Mode</legend>
+                  <div class="privacy-grid">
+                    <div class="privacy-option">
+                      <input type="radio" id="priv-private" name="privacyMode" value="private" class="visually-hidden" checked>
+                      <label for="priv-private" class="privacy-label">Private</label>
+                    </div>
+                    <div class="privacy-option">
+                      <input type="radio" id="priv-unlisted" name="privacyMode" value="unlisted" class="visually-hidden">
+                      <label for="priv-unlisted" class="privacy-label">Unlisted</label>
+                    </div>
+                    <div class="privacy-option">
+                      <input type="radio" id="priv-public" name="privacyMode" value="public" class="visually-hidden">
+                      <label for="priv-public" class="privacy-label">Public</label>
+                    </div>
+                    <div class="privacy-option">
+                      <input type="radio" id="priv-schedule" name="privacyMode" value="schedule" class="visually-hidden">
+                      <label for="priv-schedule" class="privacy-label">Schedule</label>
+                    </div>
+                  </div>
+
+                  <div id="schedule-drawer" class="schedule-drawer" hidden>
+                    <div>
+                      <label for="field-publish-at" class="visually-hidden">Scheduled Release Date and Time (Local)</label>
+                      <input
+                        type="datetime-local"
+                        id="field-publish-at"
+                        name="publishAtLocal"
+                        data-error="error-publish-at"
+                      >
+                      <div id="error-publish-at" class="error-msg">
+                        <span role="img" aria-label="Error">[!]</span> Select a valid future release date and time.
+                      </div>
+                    </div>
+                    <div id="utc-preview" class="utc-preview">UTC: —</div>
+                  </div>
+                </fieldset>
+
+                <!-- 4 Explicit Boolean Toggles -->
+                <fieldset>
+                  <legend>Mandatory Compliance &amp; Distribution Flags</legend>
+                  <div class="toggles-grid">
+                    <div class="toggle-card">
+                      <input type="checkbox" id="tog-notify" name="notifySubscribers" role="switch" class="visually-hidden" checked>
+                      <label for="tog-notify" class="toggle-label">
+                        <span class="toggle-text">
+                          <span class="toggle-title">Notify Subscribers</span>
+                          <span class="toggle-sub">Push feed alert on release</span>
+                        </span>
+                        <span class="toggle-switch-box" aria-hidden="true"></span>
+                      </label>
+                    </div>
+
+                    <div class="toggle-card">
+                      <input type="checkbox" id="tog-kids" name="selfDeclaredMadeForKids" role="switch" class="visually-hidden">
+                      <label for="tog-kids" class="toggle-label">
+                        <span class="toggle-text">
+                          <span class="toggle-title">Made for Kids</span>
+                          <span class="toggle-sub">COPPA child-directed content</span>
+                        </span>
+                        <span class="toggle-switch-box" aria-hidden="true"></span>
+                      </label>
+                    </div>
+
+                    <div class="toggle-card">
+                      <input type="checkbox" id="tog-paid" name="hasPaidProductPlacement" role="switch" class="visually-hidden">
+                      <label for="tog-paid" class="toggle-label">
+                        <span class="toggle-text">
+                          <span class="toggle-title">Paid Product Placement</span>
+                          <span class="toggle-sub">Explicit Nov 2026 declaration</span>
+                        </span>
+                        <span class="toggle-switch-box" aria-hidden="true"></span>
+                      </label>
+                    </div>
+
+                    <div class="toggle-card">
+                      <input type="checkbox" id="tog-synthetic" name="containsSyntheticMedia" role="switch" class="visually-hidden">
+                      <label for="tog-synthetic" class="toggle-label">
+                        <span class="toggle-text">
+                          <span class="toggle-title">Contains Synthetic Media</span>
+                          <span class="toggle-sub">Realistic altered / AI scenes</span>
+                        </span>
+                        <span class="toggle-switch-box" aria-hidden="true"></span>
+                      </label>
+                    </div>
+                  </div>
+                </fieldset>
+
+                <button id="publish-btn" type="submit" class="btn-publish">
+                  APPROVE &amp; PUBLISH
+                </button>
+              </form>
+            </div>
+          </div>
+
+          <!-- LIVE 4-STEP PIPELINE PROGRESS -->
+          <section class="pipeline-panel" aria-label="Live publishing progress">
+            <h2 class="section-label" style="margin-bottom: 0.45rem;">
+              <span>Execution Telemetry</span>
+              <span id="job-status-badge" class="mini-tag">IDLE</span>
+            </h2>
+
+            <ol class="steps-track">
+              <li id="step-1" class="step-cell" data-state="idle">
+                <span class="step-num">Step 01</span>
+                <span id="step-1-label" class="step-name">1. Uploading (0%)</span>
+              </li>
+              <li id="step-2" class="step-cell" data-state="idle">
+                <span class="step-num">Step 02</span>
+                <span class="step-name">2. Waiting for YouTube Processing</span>
+              </li>
+              <li id="step-3" class="step-cell" data-state="idle">
+                <span class="step-num">Step 03</span>
+                <span id="step-3-label" class="step-name">3. Applying Thumbnail</span>
+              </li>
+              <li id="step-4" class="step-cell" data-state="idle">
+                <span class="step-num">Step 04</span>
+                <span class="step-name">4. Live</span>
+              </li>
+            </ol>
+
+            <div class="progress-bar-shell" aria-hidden="true">
+              <div id="progress-bar-fill" class="progress-bar-fill"></div>
+            </div>
+
+            <div id="job-result-banner" class="job-result-banner" role="status" aria-live="polite" hidden>
+              <div id="job-result-text"></div>
+              <a id="studio-link" class="studio-link" href="#" target="_blank" rel="noopener noreferrer" hidden>
+                OPEN IN YOUTUBE STUDIO
+              </a>
+            </div>
+
+            <pre id="logs-console" class="logs-console">Ready. Select an outbox bundle and click APPROVE &amp; PUBLISH when verified.</pre>
+          </section>
+        </div>
+
+        <!-- MODE B: PUBLISHED ARCHIVE READ-ONLY VIEW -->
+        <div id="published-viewer" class="view-stack" hidden>
+          <div class="editor-grid" style="flex: 1;">
+            <div class="panel-box">
+              <h2 class="section-label">
+                <span>Archived Cover</span>
+                <span id="pub-aspect-badge" class="mini-tag">ARCHIVE</span>
+              </h2>
+              <div id="pub-thumb-stage" class="thumb-stage" data-aspect="standard">
+                <img id="pub-thumb-img" alt="Published video cover thumbnail" hidden>
+                <div id="pub-thumb-placeholder" class="thumb-placeholder">
+                  No custom cover archived.
+                </div>
+              </div>
+              <div class="asset-specs">
+                <div class="spec-block">
+                  <span class="spec-key">Archive Path</span>
+                  <div class="spec-val">
+                    <span id="pub-spec-slug" class="spec-filename">—</span>
+                  </div>
+                </div>
+                <div class="spec-block">
+                  <span class="spec-key">Video File</span>
+                  <div id="pub-spec-video" class="spec-val">—</div>
+                </div>
+                <div class="spec-block">
+                  <span class="spec-key">Cover File</span>
+                  <div id="pub-spec-thumb" class="spec-val">—</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="panel-box">
+              <h2 class="section-label">
+                <span>Published Receipt — Read Only</span>
+                <span id="pub-privacy-badge" class="mini-tag mini-tag-accent">PRIVATE</span>
+              </h2>
+
+              <div class="receipt-strip">
+                <div class="receipt-cell">
+                  <span class="spec-key">YouTube Video ID</span>
+                  <span id="pub-video-id" class="receipt-val">—</span>
+                </div>
+                <div class="receipt-cell">
+                  <span class="spec-key">Published At (UTC)</span>
+                  <span id="pub-timestamp" class="receipt-val">—</span>
+                </div>
+                <div class="receipt-cell">
+                  <span class="spec-key">Category ID</span>
+                  <span id="pub-category" class="receipt-val">—</span>
+                </div>
+              </div>
+
+              <div class="field-group">
+                <span class="spec-key">Final Title</span>
+                <div id="pub-title" class="readonly-box">—</div>
+              </div>
+
+              <div class="field-group">
+                <span class="spec-key">Final Description</span>
+                <div id="pub-description" class="readonly-box readonly-desc">—</div>
+              </div>
+
+              <div class="field-group">
+                <span class="spec-key">Tags</span>
+                <div id="pub-tags" class="queue-tags-row">—</div>
+              </div>
+
+              <div class="field-group">
+                <span class="spec-key">Compliance Declarations</span>
+                <div class="readonly-flags">
+                  <div class="readonly-flag-item">
+                    <span>Notify Subscribers</span>
+                    <span id="pub-flag-notify" class="mini-tag">—</span>
+                  </div>
+                  <div class="readonly-flag-item">
+                    <span>Made for Kids</span>
+                    <span id="pub-flag-kids" class="mini-tag">—</span>
+                  </div>
+                  <div class="readonly-flag-item">
+                    <span>Paid Product Placement</span>
+                    <span id="pub-flag-paid" class="mini-tag">—</span>
+                  </div>
+                  <div class="readonly-flag-item">
+                    <span>Contains Synthetic Media</span>
+                    <span id="pub-flag-synthetic" class="mini-tag">—</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="pub-actions-row">
+                <a id="pub-studio-btn" class="studio-link" href="#" target="_blank" rel="noopener noreferrer">
+                  OPEN IN YOUTUBE STUDIO
+                </a>
+                <a id="pub-watch-btn" class="studio-link studio-link-secondary" href="#" target="_blank" rel="noopener noreferrer">
+                  WATCH ON YOUTUBE &#8599;
+                </a>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- SLIM FOOTER -->
+    <footer class="app-footer">
+      <div>
+        Built by
+        <a
+          class="footer-link"
+          href="https://jercoltechweb.vercel.app/"
+          target="_blank"
+          rel="noopener noreferrer"
+        >Jercol Technologies</a>
+      </div>
+      <div>MIT License &middot; 100% Local &middot; Zero Delete Permissions</div>
+    </footer>
+  </div>
+
+  <!-- DESCRIPTION EXPAND / REVIEW MODAL (Native Top-Layer <dialog>) -->
+  <dialog id="desc-modal" aria-labelledby="desc-modal-title">
+    <div class="modal-header">
+      <div class="modal-heading-group">
+        <h1 id="desc-modal-title" class="modal-title">Description &mdash; Expand / Review</h1>
+        <span id="modal-slug-subtitle" class="modal-subtitle"></span>
+      </div>
+      <span id="modal-desc-counter" class="char-counter">0 / 5000</span>
+    </div>
+
+    <div class="modal-body">
+      <label for="modal-desc-input" class="visually-hidden">Full Video Description</label>
+      <textarea
+        id="modal-desc-input"
+        maxlength="5000"
+        autofocus
+        placeholder="Write or paste full video description, chapters (00:00 Intro), links, and hashtags..."
+      ></textarea>
+    </div>
+
+    <div class="modal-footer">
+      <span class="modal-hint">ESC or CANCEL discards edits &middot; APPLY updates the form</span>
+      <form method="dialog" class="modal-actions">
+        <button type="submit" value="cancel">CANCEL</button>
+        <button type="submit" value="apply" class="btn-connect">APPLY</button>
+      </form>
+    </div>
+  </dialog>
+
+  <script>
+    (() => {
+      "use strict";
+
+      // ======================================================================
+      // Accessible Post-Interaction Validation (:user-invalid + ARIA sync)
+      // ======================================================================
+      const announcer = document.createElement("div");
+      announcer.setAttribute("aria-live", "polite");
+      announcer.classList.add("visually-hidden");
+      document.body.append(announcer);
+
+      let announceTimer = null;
+      let announcedField = null;
+      const supportsUserInvalid = CSS.supports("selector(:user-invalid)");
+      const dirtyState = new WeakMap();
+      const flagged = new WeakSet();
+      const announced = new WeakSet();
+
+      const linkError = (el, shown) => {
+        const errorId = el.dataset ? el.dataset.error : null;
+        if (!errorId) return;
+        const ids = (el.getAttribute("aria-describedby") || "")
+          .split(/\s+/)
+          .filter((id) => id && id !== errorId);
+        if (shown) ids.push(errorId);
+        if (ids.length) el.setAttribute("aria-describedby", ids.join(" "));
+        else el.removeAttribute("aria-describedby");
+      };
+
+      const spokenText = (node) => {
+        const copy = node.cloneNode(true);
+        copy.querySelectorAll('[aria-hidden="true"]').forEach((n) => n.remove());
+        copy.querySelectorAll('[role="img"][aria-label]').forEach((n) => {
+          n.replaceWith(`${n.getAttribute("aria-label")}: `);
+        });
+        return copy.textContent.replace(/\s+/g, " ").trim();
+      };
+
+      const announceError = (el) => {
+        const errorEl = el.dataset && el.dataset.error ? document.getElementById(el.dataset.error) : null;
+        if (!errorEl) return;
+        const labelText = el.labels && el.labels[0] ? `${spokenText(el.labels[0])}: ` : "";
+        clearTimeout(announceTimer);
+        announcer.textContent = "";
+        announcedField = el;
+        announceTimer = setTimeout(() => {
+          announcer.textContent = labelText + spokenText(errorEl);
+        }, 500);
+      };
+
+      const syncFieldValidation = (el, announce = false) => {
+        if (!el || !el.matches || !el.matches("input, select, textarea")) return;
+        let invalid = false;
+        if (supportsUserInvalid) {
+          invalid = el.matches(":user-invalid");
+        } else {
+          const st = dirtyState.get(el);
+          if (st && st.interacted && st.blurred) {
+            invalid = !el.validity.valid;
+            el.classList.toggle("user-invalid-fallback", invalid);
+          }
+        }
+
+        if (invalid) {
+          if (announce && !announced.has(el)) {
+            announceError(el);
+            announced.add(el);
+          }
+          el.setAttribute("aria-invalid", "true");
+          linkError(el, true);
+          flagged.add(el);
+        } else if (flagged.has(el) || el.getAttribute("aria-invalid") !== "true") {
+          el.setAttribute("aria-invalid", "false");
+          el.classList.remove("user-invalid-fallback");
+          linkError(el, false);
+          flagged.delete(el);
+          announced.delete(el);
+          if (announcedField === el) {
+            clearTimeout(announceTimer);
+            announcer.textContent = "";
+          }
+        }
+      };
+
+      document.querySelectorAll("input, select, textarea").forEach((el) => syncFieldValidation(el));
+      document.addEventListener("blur", (e) => {
+        if (!supportsUserInvalid && e.target && e.target.matches && e.target.matches("input, select, textarea")) {
+          const st = dirtyState.get(e.target) || { interacted: false, blurred: false };
+          st.blurred = true;
+          dirtyState.set(e.target, st);
+        }
+        syncFieldValidation(e.target, true);
+      }, true);
+      document.addEventListener("input", (e) => {
+        if (!supportsUserInvalid && e.target && e.target.matches && e.target.matches("input, select, textarea")) {
+          const st = dirtyState.get(e.target) || { interacted: false, blurred: false };
+          st.interacted = true;
+          dirtyState.set(e.target, st);
+        }
+        if (e.target && e.target.hasAttribute && e.target.hasAttribute("aria-invalid")) {
+          syncFieldValidation(e.target, false);
+        }
+      });
+      document.addEventListener("change", (e) => syncFieldValidation(e.target, true), true);
+      document.addEventListener("invalid", (e) => {
+        if (!supportsUserInvalid && e.target) {
+          dirtyState.set(e.target, { interacted: true, blurred: true });
+        }
+        announced.add(e.target);
+        syncFieldValidation(e.target, false);
+      }, true);
+
+      // ======================================================================
+      // Application State & DOM References
+      // ======================================================================
+      const state = {
+        auth: null,
+        activeTab: "outbox", // "outbox" | "published"
+        outboxItems: [],
+        publishedItems: [],
+        selectedOutboxSlug: null,
+        selectedPublishedSlug: null,
+        pinnedCompletedSlug: null,
+        activeJobId: null,
+        pollTimer: null,
+        jobsBySlug: new Map(),
+      };
+
+      const els = {
+        oauthBadge: document.getElementById("oauth-badge"),
+        connectBtn: document.getElementById("connect-oauth-btn"),
+        tabOutbox: document.getElementById("tab-outbox"),
+        tabPublished: document.getElementById("tab-published"),
+        panelOutbox: document.getElementById("panel-outbox"),
+        panelPublished: document.getElementById("panel-published"),
+        outboxCount: document.getElementById("outbox-count"),
+        publishedCount: document.getElementById("published-count"),
+        outboxList: document.getElementById("outbox-list"),
+        publishedList: document.getElementById("published-list"),
+        emptyOutbox: document.getElementById("empty-outbox"),
+        emptyPublished: document.getElementById("empty-published"),
+        refreshBtn: document.getElementById("refresh-queue-btn"),
+        editorEmpty: document.getElementById("editor-empty"),
+        editorContent: document.getElementById("editor-content"),
+        publishedViewer: document.getElementById("published-viewer"),
+        itemWarnings: document.getElementById("item-warnings"),
+        aspectBadge: document.getElementById("aspect-badge"),
+        thumbStage: document.getElementById("thumb-stage"),
+        thumbImg: document.getElementById("thumb-img"),
+        thumbPlaceholder: document.getElementById("thumb-placeholder"),
+        specSlug: document.getElementById("spec-slug"),
+        specVideo: document.getElementById("spec-video"),
+        specThumb: document.getElementById("spec-thumb"),
+        form: document.getElementById("publish-form"),
+        titleInput: document.getElementById("field-title"),
+        titleCounter: document.getElementById("title-counter"),
+        descInput: document.getElementById("field-description"),
+        descCounter: document.getElementById("desc-counter"),
+        expandDescBtn: document.getElementById("expand-desc-btn"),
+        descModal: document.getElementById("desc-modal"),
+        modalDescInput: document.getElementById("modal-desc-input"),
+        modalDescCounter: document.getElementById("modal-desc-counter"),
+        modalSlugSubtitle: document.getElementById("modal-slug-subtitle"),
+        tagsInput: document.getElementById("field-tags"),
+        categorySelect: document.getElementById("field-category"),
+        scheduleDrawer: document.getElementById("schedule-drawer"),
+        publishAtInput: document.getElementById("field-publish-at"),
+        utcPreview: document.getElementById("utc-preview"),
+        togNotify: document.getElementById("tog-notify"),
+        togKids: document.getElementById("tog-kids"),
+        togPaid: document.getElementById("tog-paid"),
+        togSynthetic: document.getElementById("tog-synthetic"),
+        publishBtn: document.getElementById("publish-btn"),
+        jobStatusBadge: document.getElementById("job-status-badge"),
+        step1: document.getElementById("step-1"),
+        step1Label: document.getElementById("step-1-label"),
+        step2: document.getElementById("step-2"),
+        step3: document.getElementById("step-3"),
+        step3Label: document.getElementById("step-3-label"),
+        step4: document.getElementById("step-4"),
+        progressFill: document.getElementById("progress-bar-fill"),
+        resultBanner: document.getElementById("job-result-banner"),
+        resultText: document.getElementById("job-result-text"),
+        studioLink: document.getElementById("studio-link"),
+        logsConsole: document.getElementById("logs-console"),
+        // Published Read-Only Viewer refs
+        pubAspectBadge: document.getElementById("pub-aspect-badge"),
+        pubThumbStage: document.getElementById("pub-thumb-stage"),
+        pubThumbImg: document.getElementById("pub-thumb-img"),
+        pubThumbPlaceholder: document.getElementById("pub-thumb-placeholder"),
+        pubSpecSlug: document.getElementById("pub-spec-slug"),
+        pubSpecVideo: document.getElementById("pub-spec-video"),
+        pubSpecThumb: document.getElementById("pub-spec-thumb"),
+        pubPrivacyBadge: document.getElementById("pub-privacy-badge"),
+        pubVideoId: document.getElementById("pub-video-id"),
+        pubTimestamp: document.getElementById("pub-timestamp"),
+        pubCategory: document.getElementById("pub-category"),
+        pubTitle: document.getElementById("pub-title"),
+        pubDescription: document.getElementById("pub-description"),
+        pubTags: document.getElementById("pub-tags"),
+        pubFlagNotify: document.getElementById("pub-flag-notify"),
+        pubFlagKids: document.getElementById("pub-flag-kids"),
+        pubFlagPaid: document.getElementById("pub-flag-paid"),
+        pubFlagSynthetic: document.getElementById("pub-flag-synthetic"),
+        pubStudioBtn: document.getElementById("pub-studio-btn"),
+        pubWatchBtn: document.getElementById("pub-watch-btn"),
+      };
+
+      // ======================================================================
+      // Compact Non-Wrapping Telemetry Renderer
+      // ======================================================================
+      const renderAssetSpecLine = (container, filename, metaParts) => {
+        container.replaceChildren();
+        if (!filename) {
+          container.textContent = "None";
+          return;
+        }
+        const nameSpan = document.createElement("span");
+        nameSpan.className = "spec-filename";
+        nameSpan.textContent = filename;
+        nameSpan.title = filename;
+        container.appendChild(nameSpan);
+
+        const cleanParts = metaParts.filter(Boolean);
+        if (cleanParts.length > 0) {
+          const metaSpan = document.createElement("span");
+          metaSpan.className = "spec-meta";
+          metaSpan.textContent = `\u00B7 ${cleanParts.join(" \u00B7 ")}`;
+          container.appendChild(metaSpan);
+        }
+      };
+
+      // ======================================================================
+      // Accessible Tab Switching (Selection Follows Focus + hidden="until-found")
+      // ======================================================================
+      const tabs = [els.tabOutbox, els.tabPublished];
+
+      const activateTab = (tabName, moveFocus = false) => {
+        state.activeTab = tabName;
+        const isOutbox = tabName === "outbox";
+
+        els.tabOutbox.setAttribute("aria-selected", isOutbox ? "true" : "false");
+        els.tabOutbox.tabIndex = isOutbox ? 0 : -1;
+        els.tabOutbox.toggleAttribute("focusgroupstart", isOutbox);
+
+        els.tabPublished.setAttribute("aria-selected", !isOutbox ? "true" : "false");
+        els.tabPublished.tabIndex = !isOutbox ? 0 : -1;
+        els.tabPublished.toggleAttribute("focusgroupstart", !isOutbox);
+
+        if (isOutbox) {
+          els.panelOutbox.hidden = false;
+          els.panelPublished.setAttribute("hidden", "until-found");
+          if (moveFocus) els.tabOutbox.focus();
+          syncRightPaneForOutbox();
+        } else {
+          state.pinnedCompletedSlug = null;
+          els.panelPublished.hidden = false;
+          els.panelOutbox.setAttribute("hidden", "until-found");
+          if (moveFocus) els.tabPublished.focus();
+          syncRightPaneForPublished();
+        }
+      };
+
+      els.tabOutbox.addEventListener("click", () => activateTab("outbox", false));
+      els.tabPublished.addEventListener("click", () => activateTab("published", false));
+
+      document.getElementById("queue-tablist").addEventListener("keydown", (e) => {
+        const idx = tabs.indexOf(document.activeElement);
+        if (idx === -1) return;
+        let nextIdx = -1;
+        if (e.key === "ArrowRight") nextIdx = (idx + 1) % tabs.length;
+        else if (e.key === "ArrowLeft") nextIdx = (idx - 1 + tabs.length) % tabs.length;
+        else if (e.key === "Home") nextIdx = 0;
+        else if (e.key === "End") nextIdx = tabs.length - 1;
+
+        if (nextIdx !== -1) {
+          e.preventDefault();
+          activateTab(nextIdx === 0 ? "outbox" : "published", true);
+        }
+      });
+
+      els.panelOutbox.addEventListener("beforematch", () => activateTab("outbox", false));
+      els.panelPublished.addEventListener("beforematch", () => activateTab("published", false));
+
+      // ======================================================================
+      // Date / Time & Form Helpers
+      // ======================================================================
+      const isoToLocalDatetimeInput = (isoStr) => {
+        if (!isoStr) return "";
+        const dt = new Date(isoStr);
+        if (Number.isNaN(dt.getTime())) return "";
+        const pad = (n) => String(n).padStart(2, "0");
+        return `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}T${pad(dt.getHours())}:${pad(dt.getMinutes())}`;
+      };
+
+      const localInputToUtcIso = (localValue) => {
+        if (!localValue) return null;
+        const dt = new Date(localValue);
+        if (Number.isNaN(dt.getTime())) return null;
+        return dt.toISOString().replace(/\.\d{3}Z$/, "Z");
+      };
+
+      const getSelectedPrivacyMode = () => {
+        const checked = els.form.querySelector('input[name="privacyMode"]:checked');
+        return checked ? checked.value : "private";
+      };
+
+      const updateTitleCounter = () => {
+        const len = els.titleInput.value.length;
+        els.titleCounter.textContent = `${len}/100`;
+        els.titleCounter.classList.toggle("limit-near", len >= 90);
+      };
+
+      const updateDescCounter = () => {
+        const len = els.descInput.value.length;
+        els.descCounter.textContent = `${len} / 5000`;
+        els.descCounter.classList.toggle("limit-near", len >= 4800);
+      };
+
+      const updateModalDescCounter = () => {
+        const len = els.modalDescInput.value.length;
+        els.modalDescCounter.textContent = `${len} / 5000`;
+        els.modalDescCounter.classList.toggle("limit-near", len >= 4800);
+      };
+
+      const openDescModal = () => {
+        els.modalDescInput.value = els.descInput.value;
+        updateModalDescCounter();
+        els.modalSlugSubtitle.textContent = state.selectedOutboxSlug
+          ? `outbox/${state.selectedOutboxSlug}/`
+          : "";
+        els.descModal.returnValue = "";
+        els.descModal.showModal();
+      };
+
+      const updateUtcPreview = () => {
+        const utcIso = localInputToUtcIso(els.publishAtInput.value);
+        els.utcPreview.textContent = utcIso ? `UTC: ${utcIso}` : "UTC: —";
+      };
+
+      const updateScheduleVisibility = () => {
+        const isSchedule = getSelectedPrivacyMode() === "schedule";
+        els.scheduleDrawer.hidden = !isSchedule;
+        els.publishAtInput.required = isSchedule;
+        if (!isSchedule) {
+          els.publishAtInput.setCustomValidity("");
+          syncFieldValidation(els.publishAtInput, false);
+        } else {
+          updateUtcPreview();
+        }
+      };
+
+      // ======================================================================
+      // OAuth Status & Flow
+      // ======================================================================
+      const renderAuthStatus = (auth) => {
+        state.auth = auth;
+        els.oauthBadge.className = "badge";
+
+        if (auth.authenticated) {
+          els.oauthBadge.classList.add("badge-oauth-connected");
+          const channelSuffix = auth.channel_title ? ` (${auth.channel_title})` : "";
+          els.oauthBadge.textContent = `OAUTH: CONNECTED${channelSuffix}`;
+          els.connectBtn.hidden = true;
+        } else if (!auth.client_secrets_present) {
+          els.oauthBadge.classList.add("badge-oauth-alert");
+          els.oauthBadge.textContent = "OAUTH: MISSING CLIENT_SECRETS.JSON";
+          els.connectBtn.hidden = false;
+        } else {
+          els.oauthBadge.classList.add("badge-oauth-alert");
+          els.oauthBadge.textContent = "OAUTH: NOT CONNECTED";
+          els.connectBtn.hidden = false;
+        }
+      };
+
+      const fetchAuthStatus = async () => {
+        try {
+          const res = await fetch("/api/auth/status");
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+          renderAuthStatus(await res.json());
+        } catch (_err) {
+          els.oauthBadge.className = "badge badge-oauth-alert";
+          els.oauthBadge.textContent = "OAUTH: STATUS ERROR";
+          els.connectBtn.hidden = false;
+        }
+      };
+
+      const connectGoogleAccount = async () => {
+        els.connectBtn.disabled = true;
+        els.connectBtn.textContent = "Authorizing...";
+        try {
+          const res = await fetch("/api/auth/connect", { method: "POST" });
+          const body = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(body.detail || `HTTP ${res.status}`);
+          renderAuthStatus(body);
+        } catch (err) {
+          showJobErrorBanner(`OAuth Connection Error: ${err.message}`);
+        } finally {
+          els.connectBtn.disabled = false;
+          els.connectBtn.textContent = "Connect Google Account";
+        }
+      };
+
+      // ======================================================================
+      // Outbox Queue Rendering & Selection
+      // ======================================================================
+      const renderOutboxList = () => {
+        els.outboxCount.textContent = String(state.outboxItems.length);
+        els.outboxList.replaceChildren();
+        els.emptyOutbox.hidden = state.outboxItems.length > 0;
+
+        for (const item of state.outboxItems) {
+          const li = document.createElement("li");
+          li.className = "queue-item";
+
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "queue-card-btn";
+          btn.setAttribute(
+            "aria-current",
+            state.activeTab === "outbox" && item.slug === state.selectedOutboxSlug ? "true" : "false"
+          );
+
+          const top = document.createElement("div");
+          top.className = "queue-card-top";
+
+          const slugSpan = document.createElement("span");
+          slugSpan.className = "queue-slug";
+          slugSpan.textContent = item.video_filename || item.slug;
+          slugSpan.title = `outbox/${item.slug}/${item.video_filename || ""}`;
+
+          const sizeSpan = document.createElement("span");
+          sizeSpan.className = "queue-size";
+          sizeSpan.textContent = item.has_video ? item.video_size_human : "NO VIDEO";
+
+          top.append(slugSpan, sizeSpan);
+
+          const titleDiv = document.createElement("div");
+          titleDiv.className = "queue-title";
+          titleDiv.textContent = item.metadata.title;
+
+          const tagsRow = document.createElement("div");
+          tagsRow.className = "queue-tags-row";
+
+          if (!item.has_video || !item.ready_to_publish) {
+            const alertTag = document.createElement("span");
+            alertTag.className = "mini-tag mini-tag-alert";
+            alertTag.textContent = item.has_video ? "CHECK WARNINGS" : "MISSING VIDEO";
+            tagsRow.appendChild(alertTag);
+          }
+
+          if (item.media_type === "short") {
+            const shortTag = document.createElement("span");
+            shortTag.className = "mini-tag mini-tag-accent";
+            shortTag.textContent = "SHORT 9:16";
+            tagsRow.appendChild(shortTag);
+          } else if (item.aspect_ratio) {
+            const ratioTag = document.createElement("span");
+            ratioTag.className = "mini-tag";
+            ratioTag.textContent = item.aspect_ratio;
+            tagsRow.appendChild(ratioTag);
+          }
+
+          const thumbTag = document.createElement("span");
+          thumbTag.className = "mini-tag";
+          thumbTag.textContent = item.has_thumbnail ? "THUMB OK" : "NO THUMB";
+          tagsRow.appendChild(thumbTag);
+
+          const privTag = document.createElement("span");
+          privTag.className = "mini-tag";
+          privTag.textContent = item.metadata.publishAt
+            ? "SCHEDULED"
+            : item.metadata.privacyStatus.toUpperCase();
+          tagsRow.appendChild(privTag);
+
+          btn.append(top, titleDiv, tagsRow);
+          btn.addEventListener("click", () => {
+            state.pinnedCompletedSlug = null;
+            selectOutboxItem(item.slug);
+          });
+          li.appendChild(btn);
+          els.outboxList.appendChild(li);
+        }
+      };
+
+      // ======================================================================
+      // Published Archive List & Read-Only Inspector
+      // ======================================================================
+      const renderPublishedList = () => {
+        els.publishedCount.textContent = String(state.publishedItems.length);
+        els.publishedList.replaceChildren();
+        els.emptyPublished.hidden = state.publishedItems.length > 0;
+
+        for (const item of state.publishedItems) {
+          const li = document.createElement("li");
+          li.className = "queue-item";
+
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "queue-card-btn";
+          btn.setAttribute(
+            "aria-current",
+            state.activeTab === "published" && item.slug === state.selectedPublishedSlug ? "true" : "false"
+          );
+
+          const top = document.createElement("div");
+          top.className = "queue-card-top";
+
+          const slugSpan = document.createElement("span");
+          slugSpan.className = "queue-slug";
+          slugSpan.textContent = item.video_file || item.slug;
+          slugSpan.title = `published/${item.slug}/${item.video_file || ""}`;
+
+          const idSpan = document.createElement("span");
+          idSpan.className = "queue-size";
+          idSpan.textContent = item.video_id;
+
+          top.append(slugSpan, idSpan);
+
+          const titleDiv = document.createElement("div");
+          titleDiv.className = "queue-title";
+          titleDiv.textContent = item.title;
+
+          const tagsRow = document.createElement("div");
+          tagsRow.className = "queue-tags-row";
+
+          const liveTag = document.createElement("span");
+          liveTag.className = "mini-tag mini-tag-accent";
+          liveTag.textContent = item.privacy_status.toUpperCase();
+          tagsRow.appendChild(liveTag);
+
+          if (item.media_type === "short") {
+            const shortTag = document.createElement("span");
+            shortTag.className = "mini-tag";
+            shortTag.textContent = "SHORT 9:16";
+            tagsRow.appendChild(shortTag);
+          }
+
+          const dateTag = document.createElement("span");
+          dateTag.className = "mini-tag";
+          dateTag.textContent = item.published_at_utc.replace("T", " ").replace("Z", " UTC");
+          tagsRow.appendChild(dateTag);
+
+          btn.append(top, titleDiv, tagsRow);
+          btn.addEventListener("click", () => selectPublishedItem(item.slug));
+          li.appendChild(btn);
+          els.publishedList.appendChild(li);
+        }
+      };
+
+      const setFlagBadge = (el, val) => {
+        el.textContent = val ? "YES" : "NO";
+        el.className = val ? "mini-tag mini-tag-accent" : "mini-tag";
+      };
+
+      const selectPublishedItem = (slug) => {
+        const item = state.publishedItems.find((entry) => entry.slug === slug);
+        if (!item) return;
+
+        state.selectedPublishedSlug = slug;
+        renderPublishedList();
+
+        els.editorEmpty.hidden = true;
+        els.editorContent.hidden = true;
+        els.publishedViewer.hidden = false;
+
+        const stageAspect = item.media_type === "short" ? "short" : "standard";
+        els.pubThumbStage.setAttribute("data-aspect", stageAspect);
+        els.pubAspectBadge.textContent = item.media_type === "short"
+          ? `SHORT (${item.aspect_ratio || "9:16"})`
+          : item.aspect_ratio || "ARCHIVED";
+
+        if (item.has_thumbnail) {
+          els.pubThumbImg.src = `/api/published/${encodeURIComponent(item.slug)}/thumbnail?t=${encodeURIComponent(item.published_at_utc)}`;
+          els.pubThumbImg.hidden = false;
+          els.pubThumbPlaceholder.hidden = true;
+        } else {
+          els.pubThumbImg.removeAttribute("src");
+          els.pubThumbImg.hidden = true;
+          els.pubThumbPlaceholder.hidden = false;
+        }
+
+        els.pubSpecSlug.textContent = `published/${item.slug}/`;
+        els.pubSpecSlug.title = `published/${item.slug}/`;
+        renderAssetSpecLine(els.pubSpecVideo, item.video_file, [item.video_size_human]);
+        renderAssetSpecLine(
+          els.pubSpecThumb,
+          item.thumbnail_file,
+          item.has_thumbnail ? [item.thumbnail_size_human, item.thumbnail_dimensions] : []
+        );
+
+        els.pubPrivacyBadge.textContent = item.metadata.publishAt
+          ? `SCHEDULED (${item.metadata.publishAt})`
+          : item.privacy_status.toUpperCase();
+        els.pubVideoId.textContent = item.video_id;
+        els.pubTimestamp.textContent = item.published_at_utc.replace("T", " ").replace("Z", " UTC");
+        els.pubCategory.textContent = item.metadata.categoryId || "28";
+        els.pubTitle.textContent = item.title;
+        els.pubDescription.textContent = item.metadata.description || "(No description)";
+
+        els.pubTags.replaceChildren();
+        const tags = item.metadata.tags || [];
+        if (tags.length === 0) {
+          const emptySpan = document.createElement("span");
+          emptySpan.className = "field-hint";
+          emptySpan.textContent = "No tags";
+          els.pubTags.appendChild(emptySpan);
+        } else {
+          for (const tag of tags) {
+            const chip = document.createElement("span");
+            chip.className = "mini-tag";
+            chip.textContent = tag;
+            els.pubTags.appendChild(chip);
+          }
+        }
+
+        setFlagBadge(els.pubFlagNotify, item.metadata.notifySubscribers);
+        setFlagBadge(els.pubFlagKids, item.metadata.selfDeclaredMadeForKids);
+        setFlagBadge(els.pubFlagPaid, item.metadata.hasPaidProductPlacement);
+        setFlagBadge(els.pubFlagSynthetic, item.metadata.containsSyntheticMedia);
+
+        els.pubStudioBtn.href = item.studio_url;
+        els.pubWatchBtn.href = item.youtube_url;
+      };
+
+      const ensureCategoryOption = (catId) => {
+        const exists = Array.from(els.categorySelect.options).some((opt) => opt.value === catId);
+        if (!exists && catId) {
+          const customOpt = document.createElement("option");
+          customOpt.value = catId;
+          customOpt.textContent = `${catId} — Custom Category`;
+          els.categorySelect.appendChild(customOpt);
+        }
+        els.categorySelect.value = catId || "28";
+      };
+
+      const selectOutboxItem = (slug) => {
+        const item = state.outboxItems.find((entry) => entry.slug === slug);
+        if (!item) return;
+
+        state.selectedOutboxSlug = slug;
+        renderOutboxList();
+
+        els.editorEmpty.hidden = true;
+        els.publishedViewer.hidden = true;
+        els.editorContent.hidden = false;
+
+        // Warnings banner
+        els.itemWarnings.replaceChildren();
+        const allWarnings = [...(item.warnings || [])];
+        if (state.auth && !state.auth.client_secrets_present) {
+          allWarnings.unshift(
+            "client_secrets.json missing in project root. Add it and click 'Connect Google Account' before publishing."
+          );
+        }
+        if (allWarnings.length > 0) {
+          for (const msg of allWarnings) {
+            const li = document.createElement("li");
+            li.className = "notice-item";
+            li.textContent = msg;
+            els.itemWarnings.appendChild(li);
+          }
+          els.itemWarnings.hidden = false;
+        } else {
+          els.itemWarnings.hidden = true;
+        }
+
+        // Cover Preview & Non-Wrapping Telemetry
+        const stageAspect = item.media_type === "short" ? "short" : "standard";
+        els.thumbStage.setAttribute("data-aspect", stageAspect);
+        els.aspectBadge.textContent = item.media_type === "short"
+          ? `SHORT (${item.aspect_ratio || "9:16"})`
+          : item.aspect_ratio || "VIDEO";
+
+        if (item.has_thumbnail) {
+          els.thumbImg.src = `/api/outbox/${encodeURIComponent(item.slug)}/thumbnail?t=${encodeURIComponent(item.updated_at)}`;
+          els.thumbImg.hidden = false;
+          els.thumbPlaceholder.hidden = true;
+        } else {
+          els.thumbImg.removeAttribute("src");
+          els.thumbImg.hidden = true;
+          els.thumbPlaceholder.hidden = false;
+        }
+
+        els.specSlug.textContent = `outbox/${item.slug}/`;
+        els.specSlug.title = `outbox/${item.slug}/`;
+        renderAssetSpecLine(
+          els.specVideo,
+          item.video_filename,
+          item.has_video ? [item.video_size_human] : []
+        );
+        renderAssetSpecLine(
+          els.specThumb,
+          item.thumbnail_filename,
+          item.has_thumbnail ? [item.thumbnail_size_human, item.thumbnail_dimensions] : []
+        );
+
+        // Populate Form Controls
+        const meta = item.metadata;
+        els.titleInput.value = meta.title || "";
+        updateTitleCounter();
+        els.descInput.value = meta.description || "";
+        updateDescCounter();
+        els.tagsInput.value = (meta.tags || []).join(", ");
+        ensureCategoryOption(meta.categoryId || "28");
+
+        if (meta.publishAt) {
+          const schedRadio = document.getElementById("priv-schedule");
+          if (schedRadio) schedRadio.checked = true;
+          els.publishAtInput.value = isoToLocalDatetimeInput(meta.publishAt);
+        } else {
+          const mode = meta.privacyStatus || "private";
+          const targetRadio = document.getElementById(`priv-${mode}`) || document.getElementById("priv-private");
+          if (targetRadio) targetRadio.checked = true;
+          els.publishAtInput.value = "";
+        }
+        updateScheduleVisibility();
+        updateUtcPreview();
+
+        els.togNotify.checked = Boolean(meta.notifySubscribers);
+        els.togKids.checked = Boolean(meta.selfDeclaredMadeForKids);
+        els.togPaid.checked = Boolean(meta.hasPaidProductPlacement);
+        els.togSynthetic.checked = Boolean(meta.containsSyntheticMedia);
+
+        els.form.querySelectorAll("input, select, textarea").forEach((ctrl) => {
+          dirtyState.delete(ctrl);
+          ctrl.classList.remove("user-invalid-fallback");
+          ctrl.setCustomValidity("");
+          syncFieldValidation(ctrl, false);
+        });
+
+        const knownJob = state.jobsBySlug.get(slug);
+        if (knownJob) {
+          renderJobTelemetry(knownJob);
+          if (["queued", "uploading", "processing", "setting_thumbnail"].includes(knownJob.status)) {
+            startPollingJob(knownJob.job_id);
+          }
+        } else {
+          resetPipelineTelemetry(item.has_thumbnail);
+        }
+      };
+
+      const syncRightPaneForOutbox = () => {
+        if (state.pinnedCompletedSlug) {
+          // Keep the freshly finished Step 4 Live screen visible until user clicks another item or tab
+          els.editorEmpty.hidden = true;
+          els.publishedViewer.hidden = true;
+          els.editorContent.hidden = false;
+          return;
+        }
+
+        if (state.outboxItems.length === 0) {
+          state.selectedOutboxSlug = null;
+          els.editorContent.hidden = true;
+          els.publishedViewer.hidden = true;
+          els.editorEmpty.hidden = false;
+          return;
+        }
+
+        const stillExists = state.outboxItems.some((i) => i.slug === state.selectedOutboxSlug);
+        const nextSlug = stillExists ? state.selectedOutboxSlug : state.outboxItems[0].slug;
+        selectOutboxItem(nextSlug);
+      };
+
+      const syncRightPaneForPublished = () => {
+        if (state.publishedItems.length === 0) {
+          state.selectedPublishedSlug = null;
+          els.editorContent.hidden = true;
+          els.publishedViewer.hidden = true;
+          els.editorEmpty.hidden = false;
+          return;
+        }
+
+        const stillExists = state.publishedItems.some((i) => i.slug === state.selectedPublishedSlug);
+        const nextSlug = stillExists ? state.selectedPublishedSlug : state.publishedItems[0].slug;
+        selectPublishedItem(nextSlug);
+      };
+
+      const fetchQueues = async () => {
+        try {
+          const [outboxRes, pubRes, jobsRes] = await Promise.all([
+            fetch("/api/outbox", { cache: "no-store" }),
+            fetch("/api/published", { cache: "no-store" }),
+            fetch("/api/jobs", { cache: "no-store" }),
+          ]);
+          if (outboxRes.ok) state.outboxItems = await outboxRes.json();
+          if (pubRes.ok) state.publishedItems = await pubRes.json();
+
+          if (jobsRes.ok) {
+            const jobs = await jobsRes.json();
+            state.jobsBySlug.clear();
+            for (const job of jobs) {
+              if (!state.jobsBySlug.has(job.slug)) {
+                state.jobsBySlug.set(job.slug, job);
+              }
+            }
+          }
+
+          renderOutboxList();
+          renderPublishedList();
+
+          if (state.activeTab === "outbox") {
+            syncRightPaneForOutbox();
+          } else {
+            syncRightPaneForPublished();
+          }
+        } catch (err) {
+          showJobErrorBanner(`Queue Sync Error: ${err.message}`);
+        }
+      };
+
+      // ======================================================================
+      // Pipeline Progress & Live Job Polling
+      // ======================================================================
+      const resetPipelineTelemetry = (hasThumb = true) => {
+        stopPollingJob();
+        els.jobStatusBadge.textContent = "IDLE";
+        els.jobStatusBadge.className = "mini-tag";
+        els.step1.setAttribute("data-state", "idle");
+        els.step1Label.textContent = "1. Uploading (0%)";
+        els.step2.setAttribute("data-state", "idle");
+        els.step3.setAttribute("data-state", "idle");
+        els.step3Label.textContent = hasThumb ? "3. Applying Thumbnail" : "3. Thumbnail (None)";
+        els.step4.setAttribute("data-state", "idle");
+        els.progressFill.style.width = "0%";
+        els.progressFill.classList.remove("is-error");
+        els.resultBanner.hidden = true;
+        els.studioLink.hidden = true;
+        els.publishBtn.disabled = false;
+        els.logsConsole.textContent = "Ready. Review metadata above and click APPROVE & PUBLISH.";
+      };
+
+      const showJobErrorBanner = (message, studioUrl = null, videoId = null) => {
+        els.resultBanner.hidden = false;
+        els.resultBanner.classList.add("is-error");
+        els.resultText.replaceChildren();
+
+        const strong = document.createElement("strong");
+        strong.textContent = "Action Required: ";
+        const msgSpan = document.createElement("span");
+        msgSpan.textContent = message;
+        els.resultText.append(strong, msgSpan);
+
+        if (videoId) {
+          const idSpan = document.createElement("span");
+          idSpan.textContent = " · Video ID: ";
+          const code = document.createElement("span");
+          code.className = "mono-id";
+          code.textContent = videoId;
+          idSpan.appendChild(code);
+          els.resultText.appendChild(idSpan);
+        }
+
+        if (studioUrl) {
+          els.studioLink.href = studioUrl;
+          els.studioLink.hidden = false;
+        } else {
+          els.studioLink.hidden = true;
+        }
+      };
+
+      const renderJobTelemetry = (job) => {
+        state.jobsBySlug.set(job.slug, job);
+        if (job.slug !== state.selectedOutboxSlug && job.slug !== state.pinnedCompletedSlug) return;
+
+        const pct = Math.round(job.upload_progress || 0);
+        els.jobStatusBadge.textContent = job.status.toUpperCase();
+        els.jobStatusBadge.className = job.status === "failed"
+          ? "mini-tag mini-tag-alert"
+          : job.status === "completed"
+            ? "mini-tag mini-tag-accent"
+            : "mini-tag";
+
+        const isRunning = ["queued", "uploading", "processing", "setting_thumbnail"].includes(job.status);
+        els.publishBtn.disabled = isRunning || job.status === "completed";
+
+        els.step1.setAttribute("data-state", "idle");
+        els.step2.setAttribute("data-state", "idle");
+        els.step3.setAttribute("data-state", "idle");
+        els.step4.setAttribute("data-state", "idle");
+        els.progressFill.classList.remove("is-error");
+
+        els.step1Label.textContent = `1. Uploading (${pct}%)`;
+        els.step3Label.textContent = job.has_thumbnail ? "3. Applying Thumbnail" : "3. Thumbnail (Skipped)";
+
+        if (job.status === "queued" || job.status === "uploading") {
+          els.step1.setAttribute("data-state", "active");
+          els.progressFill.style.width = `${Math.max(4, pct * 0.5)}%`;
+        } else if (job.status === "processing") {
+          els.step1.setAttribute("data-state", "done");
+          els.step1Label.textContent = "1. Uploading (100%)";
+          els.step2.setAttribute("data-state", "active");
+          els.progressFill.style.width = "70%";
+        } else if (job.status === "setting_thumbnail") {
+          els.step1.setAttribute("data-state", "done");
+          els.step1Label.textContent = "1. Uploading (100%)";
+          els.step2.setAttribute("data-state", "done");
+          els.step3.setAttribute("data-state", "active");
+          els.progressFill.style.width = "88%";
+        } else if (job.status === "completed") {
+          els.step1.setAttribute("data-state", "done");
+          els.step1Label.textContent = "1. Uploading (100%)";
+          els.step2.setAttribute("data-state", "done");
+          els.step3.setAttribute("data-state", "done");
+          els.step4.setAttribute("data-state", "done");
+          els.progressFill.style.width = "100%";
+
+          els.resultBanner.hidden = false;
+          els.resultBanner.classList.remove("is-error");
+          els.resultText.replaceChildren();
+          const label = document.createElement("strong");
+          label.textContent = "Published & Archived — Video ID: ";
+          const vid = document.createElement("span");
+          vid.className = "mono-id";
+          vid.textContent = job.video_id || "—";
+          els.resultText.append(label, vid);
+
+          if (job.studio_url) {
+            els.studioLink.href = job.studio_url;
+            els.studioLink.hidden = false;
+          }
+        } else if (job.status === "failed") {
+          els.publishBtn.disabled = false;
+          els.progressFill.classList.add("is-error");
+          els.progressFill.style.width = "100%";
+
+          if (!job.video_id) {
+            els.step1.setAttribute("data-state", "error");
+          } else if (job.error && job.error.includes("thumbnails.set")) {
+            els.step1.setAttribute("data-state", "done");
+            els.step2.setAttribute("data-state", "done");
+            els.step3.setAttribute("data-state", "error");
+          } else {
+            els.step1.setAttribute("data-state", "done");
+            els.step2.setAttribute("data-state", "error");
+          }
+
+          showJobErrorBanner(job.error || "Publish job failed.", job.studio_url, job.video_id);
+        }
+
+        if (Array.isArray(job.logs) && job.logs.length > 0) {
+          els.logsConsole.textContent = job.logs.join("\n");
+          els.logsConsole.scrollTop = els.logsConsole.scrollHeight;
+        }
+      };
+
+      const stopPollingJob = () => {
+        if (state.pollTimer) {
+          clearInterval(state.pollTimer);
+          state.pollTimer = null;
+        }
+        state.activeJobId = null;
+      };
+
+      const startPollingJob = (jobId) => {
+        stopPollingJob();
+        state.activeJobId = jobId;
+
+        const tick = async () => {
+          try {
+            const res = await fetch(`/api/jobs/${encodeURIComponent(jobId)}`);
+            if (!res.ok) return;
+            const job = await res.json();
+            renderJobTelemetry(job);
+
+            if (job.status === "completed") {
+              stopPollingJob();
+              state.pinnedCompletedSlug = job.slug;
+              if (job.archived_slug) {
+                state.selectedPublishedSlug = job.archived_slug;
+              }
+              // Refresh both queues immediately so the item moves from OUTBOX to PUBLISHED
+              await fetchQueues();
+            } else if (job.status === "failed") {
+              stopPollingJob();
+            }
+          } catch (_err) {
+            // Continue polling on transient local hiccups
+          }
+        };
+
+        tick();
+        state.pollTimer = setInterval(tick, 1200);
+      };
+
+      // ======================================================================
+      // Form Submission -> POST /api/publish/{slug}
+      // ======================================================================
+      const handlePublishSubmit = async (event) => {
+        event.preventDefault();
+        if (!state.selectedOutboxSlug) return;
+
+        const mode = getSelectedPrivacyMode();
+        let publishAtUtc = null;
+        let privacyStatus = mode;
+
+        if (mode === "schedule") {
+          privacyStatus = "private";
+          publishAtUtc = localInputToUtcIso(els.publishAtInput.value);
+          if (!publishAtUtc || new Date(publishAtUtc).getTime() <= Date.now()) {
+            els.publishAtInput.setCustomValidity("Select a valid future date and time.");
+          } else {
+            els.publishAtInput.setCustomValidity("");
+          }
+        } else {
+          els.publishAtInput.setCustomValidity("");
+        }
+
+        if (!els.form.checkValidity()) {
+          const firstInvalid = els.form.querySelector(":invalid");
+          if (firstInvalid) {
+            firstInvalid.focus();
+            syncFieldValidation(firstInvalid, true);
+          }
+          return;
+        }
+
+        const tags = els.tagsInput.value
+          .split(",")
+          .map((t) => t.trim())
+          .filter(Boolean);
+
+        const payload = {
+          title: els.titleInput.value.trim(),
+          description: els.descInput.value,
+          tags,
+          categoryId: els.categorySelect.value,
+          privacyStatus,
+          publishAt: publishAtUtc,
+          notifySubscribers: els.togNotify.checked,
+          selfDeclaredMadeForKids: els.togKids.checked,
+          hasPaidProductPlacement: els.togPaid.checked,
+          containsSyntheticMedia: els.togSynthetic.checked,
+        };
+
+        els.publishBtn.disabled = true;
+        els.resultBanner.hidden = true;
+
+        try {
+          const res = await fetch(`/api/publish/${encodeURIComponent(state.selectedOutboxSlug)}`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+          const body = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            const detail = typeof body.detail === "string"
+              ? body.detail
+              : JSON.stringify(body.detail || `HTTP ${res.status}`);
+            throw new Error(detail);
+          }
+
+          startPollingJob(body.job_id);
+        } catch (err) {
+          els.publishBtn.disabled = false;
+          showJobErrorBanner(err.message);
+        }
+      };
+
+      // ======================================================================
+      // Event Bindings & Initial Boot
+      // ======================================================================
+      els.titleInput.addEventListener("input", updateTitleCounter);
+      els.descInput.addEventListener("input", updateDescCounter);
+      els.expandDescBtn.addEventListener("click", openDescModal);
+      els.modalDescInput.addEventListener("input", updateModalDescCounter);
+      els.descModal.addEventListener("close", () => {
+        const action = els.descModal.returnValue;
+        els.descModal.returnValue = "";
+        if (action === "apply") {
+          els.descInput.value = els.modalDescInput.value;
+          updateDescCounter();
+          syncFieldValidation(els.descInput, false);
+        }
+      });
+      els.publishAtInput.addEventListener("input", () => {
+        els.publishAtInput.setCustomValidity("");
+        updateUtcPreview();
+      });
+      els.form.querySelectorAll('input[name="privacyMode"]').forEach((radio) => {
+        radio.addEventListener("change", updateScheduleVisibility);
+      });
+      els.connectBtn.addEventListener("click", connectGoogleAccount);
+      els.refreshBtn.addEventListener("click", async () => {
+        state.pinnedCompletedSlug = null;
+        await Promise.all([fetchAuthStatus(), fetchQueues()]);
+      });
+      els.form.addEventListener("submit", handlePublishSubmit);
+
+      // Gracefully hide cover <img> if loading ever fails
+      els.thumbImg.addEventListener("error", () => {
+        els.thumbImg.removeAttribute("src");
+        els.thumbImg.hidden = true;
+        els.thumbPlaceholder.hidden = false;
+      });
+      els.pubThumbImg.addEventListener("error", () => {
+        els.pubThumbImg.removeAttribute("src");
+        els.pubThumbImg.hidden = true;
+        els.pubThumbPlaceholder.hidden = false;
+      });
+
+      Promise.all([fetchAuthStatus(), fetchQueues()]);
+    })();
+  </script>
+</body>
+</html>

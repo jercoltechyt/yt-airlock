@@ -1,0 +1,30 @@
+# OAuth 2.0 Credentials & Tokens (NEVER COMMIT)
+client_secrets.json
+client_secret*.json
+token.json
+
+# Local Outbox & Published Archive Queues (ignore all media/metadata except .gitkeep)
+outbox/*
+!outbox/.gitkeep
+published/*
+!published/.gitkeep
+
+# Python Bytecode & Virtual Environments
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+.venv/
+venv/
+env/
+ENV/
+
+# OS & Editor Artifacts
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.swo
+.env

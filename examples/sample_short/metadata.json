@@ -1,0 +1,18 @@
+{
+  "title": "Why AI Agents Never Need Delete Access on YouTube",
+  "description": "A 45-second breakdown of least-privilege OAuth 2.0 airlocks for automated video pipelines and deterministic Shorts thumbnail publishing.\n\n#aiagents #youtubeapi #cybersecurity #shorts",
+  "tags": [
+    "ai agents",
+    "youtube api",
+    "oauth2",
+    "automation",
+    "shorts"
+  ],
+  "categoryId": "28",
+  "privacyStatus": "private",
+  "publishAt": null,
+  "notifySubscribers": true,
+  "selfDeclaredMadeForKids": false,
+  "hasPaidProductPlacement": false,
+  "containsSyntheticMedia": false
+}
